@@ -39,15 +39,46 @@ function securityHeaders(): Plugin {
   };
 }
 
+/**
+ * Lets the OKX example (examples/okx-adapter, `VITE_ADAPTER=okx`) bundle for
+ * the browser. `okx-api` imports Node's `https` module for an optional
+ * keep-alive agent that browsers never use, so that one import is swapped for
+ * a stub when it comes from `okx-api`. Nothing else is affected, and the demo
+ * bundle never includes the package.
+ */
+function okxBrowserTransport(): Plugin {
+  const stubId = "\0okx-browser-agent";
+  const sdkRoot = path.resolve(__dirname, "node_modules/okx-api") + path.sep;
+  return {
+    name: "okx-browser-transport",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source === "https" && importer?.startsWith(sdkRoot)) return stubId;
+      return null;
+    },
+    load(id) {
+      if (id !== stubId) return null;
+      return `export class Agent {
+  constructor() {
+    throw new Error("HTTPS agents are Node.js-only; omit keepAlive in the browser.");
+  }
+}`;
+    },
+  };
+}
+
 export default defineConfig({
   // GitHub Pages serves a project site from /<repo>/, so the demo workflow sets
   // BASE_PATH. Local builds and self-hosting stay at the domain root.
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), securityHeaders()],
+  plugins: [react(), securityHeaders(), okxBrowserTransport()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
       "@propsim/types": path.resolve(__dirname, "./src/vendor/types.ts"),
+      // okx-api's WebSocket client extends Node's EventEmitter; this is the
+      // browser build of the same API.
+      events: path.resolve(__dirname, "node_modules/events/events.js"),
     },
   },
   build: {
