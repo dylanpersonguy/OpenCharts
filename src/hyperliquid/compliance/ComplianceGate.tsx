@@ -4,18 +4,21 @@ import { useHlSession } from "../session.ts";
 import { readComplianceSettings } from "./config.ts";
 import { checkGeo, decideGeo, type GeoDecision } from "./geo.ts";
 import { isScreeningConfigured, screenAddress, useScreeningStore } from "./screen.ts";
+import { StyleScope } from "./StyleScope.tsx";
 import { TermsDialog } from "./TermsDialog.tsx";
 import { hasAcceptedTerms, recordTermsAcceptance } from "./terms.ts";
 
 function FullScreen({ title, children, role }: { title: string; children: ReactNode; role?: "alert" | "status" }) {
   return (
-    <div
-      role={role}
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
-    >
-      <h1 className="text-lg font-semibold">{title}</h1>
-      <div className="max-w-md text-sm text-muted-foreground">{children}</div>
-    </div>
+    <StyleScope>
+      <div
+        role={role}
+        className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground"
+      >
+        <h1 className="text-lg font-semibold">{title}</h1>
+        <div className="max-w-md text-sm text-muted-foreground">{children}</div>
+      </div>
+    </StyleScope>
   );
 }
 
