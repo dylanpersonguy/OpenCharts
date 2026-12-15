@@ -1,0 +1,3 @@
+# Served verbatim by the host and compared byte-for-byte in compliance.csp.test.ts,
+# so keep LF even when Git converts line endings on Windows (core.autocrlf).
+public/_headers text eol=lf
