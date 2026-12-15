@@ -53,7 +53,8 @@ function okxBrowserTransport(): Plugin {
     name: "okx-browser-transport",
     enforce: "pre",
     resolveId(source, importer) {
-      if (source === "https" && importer?.startsWith(sdkRoot)) return stubId;
+      // Vite passes importers with forward slashes; normalize so this also matches on Windows.
+      if (source === "https" && importer && path.normalize(importer).startsWith(sdkRoot)) return stubId;
       return null;
     },
     load(id) {
