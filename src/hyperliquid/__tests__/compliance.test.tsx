@@ -229,6 +229,16 @@ describe("ComplianceGate", () => {
     expect(screen.getByText("app")).toBeInTheDocument();
   });
 
+  it("renders its overlay inside a .opencharts scope root, so its scoped styles apply", () => {
+    // The gate sits outside <OpenChartsProvider>, which renders the app's own scope root.
+    render(
+      <ComplianceGate>
+        <p>app</p>
+      </ComplianceGate>,
+    );
+    expect(screen.getByRole("dialog", { name: /before you trade/i }).closest(".opencharts")).not.toBeNull();
+  });
+
   it("re-prompts when the stored version is older", () => {
     recordTermsAcceptance("old-version");
     render(

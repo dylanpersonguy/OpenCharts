@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { StyleScope } from "./StyleScope.tsx";
 import { termsItems } from "./termsCopy.ts";
 
 const FOCUSABLE =
@@ -68,55 +69,57 @@ export function TermsDialog({ onAccept }: TermsDialogProps) {
     });
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descId}
-        tabIndex={-1}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-lg border border-border bg-card p-5 text-card-foreground shadow-xl outline-none"
-      >
-        <h2 id={titleId} className="mb-1 text-base font-semibold">
-          Before you trade
-        </h2>
-        <p id={descId} className="mb-3 text-xs text-muted-foreground">
-          Please read and confirm each statement. You can only continue once all of them are ticked.
-        </p>
-        <ul className="mb-4 space-y-3 overflow-y-auto pr-1">
-          {items.map((it) => {
-            const inputId = `${titleId}-${it.id}`;
-            return (
-              <li key={it.id} className="flex items-start gap-3 text-sm">
-                <input
-                  id={inputId}
-                  type="checkbox"
-                  className="mt-1 h-4 w-4 shrink-0"
-                  checked={checked.has(it.id)}
-                  onChange={() => toggle(it.id)}
-                />
-                <label htmlFor={inputId} className="cursor-pointer leading-snug">
-                  {it.text}
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-        <button
-          type="button"
-          disabled={!all}
-          onClick={onAccept}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+    <StyleScope>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={descId}
+          tabIndex={-1}
+          className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-lg border border-border bg-card p-5 text-card-foreground shadow-xl outline-none"
         >
-          I understand and agree
-        </button>
-        {!all && (
-          <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
-            {items.length - checked.size} statement{items.length - checked.size === 1 ? "" : "s"} left to confirm.
+          <h2 id={titleId} className="mb-1 text-base font-semibold">
+            Before you trade
+          </h2>
+          <p id={descId} className="mb-3 text-xs text-muted-foreground">
+            Please read and confirm each statement. You can only continue once all of them are ticked.
           </p>
-        )}
+          <ul className="mb-4 space-y-3 overflow-y-auto pr-1">
+            {items.map((it) => {
+              const inputId = `${titleId}-${it.id}`;
+              return (
+                <li key={it.id} className="flex items-start gap-3 text-sm">
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 shrink-0"
+                    checked={checked.has(it.id)}
+                    onChange={() => toggle(it.id)}
+                  />
+                  <label htmlFor={inputId} className="cursor-pointer leading-snug">
+                    {it.text}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            disabled={!all}
+            onClick={onAccept}
+            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            I understand and agree
+          </button>
+          {!all && (
+            <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
+              {items.length - checked.size} statement{items.length - checked.size === 1 ? "" : "s"} left to confirm.
+            </p>
+          )}
+        </div>
       </div>
-    </div>
+    </StyleScope>
   );
 }
