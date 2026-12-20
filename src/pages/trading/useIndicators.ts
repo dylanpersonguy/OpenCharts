@@ -10,6 +10,7 @@ import {
   atr,
   stochastic,
   vwap,
+  supertrend,
   INDICATOR_REGISTRY,
   type IndicatorType,
 } from "../../lib/indicators.ts";
@@ -194,6 +195,36 @@ export function useIndicators(
           });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set("VWAP", s);
+          break;
+        }
+        case "SUPERTREND": {
+          const data = supertrend(
+            indCandles,
+            config.defaultParams.period,
+            config.defaultParams.multiplier,
+          );
+          // One series, coloured per point. Lightweight Charts paints the
+          // segment from point i to i+1 in point i's colour, so the bar before a
+          // flip goes transparent: the line breaks instead of jumping across.
+          const s = chart.addLineSeries({
+            lineWidth: 2,
+            priceScaleId: "right",
+            lastValueVisible: false,
+            priceLineVisible: false,
+          });
+          s.setData(
+            data.map((p, i) => {
+              const next = data[i + 1];
+              const flipsNext = next !== undefined && next.direction !== p.direction;
+              const sideColor = p.direction === 1 ? colors.up : colors.down;
+              return {
+                time: p.time as Time,
+                value: p.value,
+                color: flipsNext ? "transparent" : sideColor,
+              };
+            }),
+          );
+          indicatorSeriesRef.current.set("SUPERTREND", s);
           break;
         }
       }

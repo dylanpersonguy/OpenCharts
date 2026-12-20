@@ -303,8 +303,91 @@ export function vwap(candles: CandleData[]): IndicatorPoint[] {
   return result;
 }
 
+// ── Supertrend ───────────────────────────────────────────────
+/** 1 = uptrend (line is support below price), -1 = downtrend (resistance above). */
+export type TrendDirection = 1 | -1;
+
+export interface SupertrendPoint extends IndicatorPoint {
+  direction: TrendDirection;
+}
+
+/**
+ * Supertrend: an ATR band around the bar midpoint (hl2) that only ratchets in
+ * the direction of the trend and flips sides when price closes through it.
+ *
+ *   upper = hl2 + multiplier × ATR,  lower = hl2 − multiplier × ATR
+ *
+ * The lower band may only rise (and the upper only fall) unless the previous
+ * close broke through it. In an uptrend the line is the lower band; a close
+ * below it flips to a downtrend, where the line is the upper band.
+ *
+ * ATR comes from `atr()` above, so the first point lands on `candles[period]`.
+ * Like Pine's `ta.supertrend`, the first point starts in a downtrend.
+ */
+export function supertrend(
+  candles: CandleData[],
+  period = 10,
+  multiplier = 3,
+): SupertrendPoint[] {
+  const result: SupertrendPoint[] = [];
+  const p = validPeriod(period);
+  if (p === null || !Number.isFinite(multiplier) || multiplier <= 0) return result;
+
+  const atrSeries = atr(candles, p);
+  if (atrSeries.length === 0) return result;
+
+  // atr() emits its first value for candles[p], then one per bar after it.
+  const offset = candles.length - atrSeries.length;
+  let finalUpper = 0;
+  let finalLower = 0;
+  let direction: TrendDirection = -1;
+
+  for (let j = 0; j < atrSeries.length; j++) {
+    const i = j + offset;
+    const c = candles[i]!;
+    const hl2 = (c.high + c.low) / 2;
+    const band = multiplier * atrSeries[j]!.value;
+    const basicUpper = hl2 + band;
+    const basicLower = hl2 - band;
+
+    if (j === 0) {
+      finalUpper = basicUpper;
+      finalLower = basicLower;
+      direction = -1;
+    } else {
+      const prevClose = candles[i - 1]!.close;
+      const prevUpper = finalUpper;
+      const prevLower = finalLower;
+      finalUpper = basicUpper < prevUpper || prevClose > prevUpper ? basicUpper : prevUpper;
+      finalLower = basicLower > prevLower || prevClose < prevLower ? basicLower : prevLower;
+
+      if (direction === -1) {
+        direction = c.close > finalUpper ? 1 : -1;
+      } else {
+        direction = c.close < finalLower ? -1 : 1;
+      }
+    }
+
+    result.push({
+      time: c.time,
+      value: direction === 1 ? finalLower : finalUpper,
+      direction,
+    });
+  }
+  return result;
+}
+
 // ── Indicator Registry (for UI) ──────────────────────────────
-export type IndicatorType = "SMA" | "EMA" | "RSI" | "MACD" | "BOLL" | "ATR" | "STOCH" | "VWAP";
+export type IndicatorType =
+  | "SMA"
+  | "EMA"
+  | "RSI"
+  | "MACD"
+  | "BOLL"
+  | "ATR"
+  | "STOCH"
+  | "VWAP"
+  | "SUPERTREND";
 
 export type IndicatorPane = "overlay" | "below";
 
@@ -372,5 +455,12 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     pane: "overlay",
     defaultParams: {},
     color: "#42a5f5",
+  },
+  {
+    type: "SUPERTREND",
+    label: "Supertrend",
+    pane: "overlay",
+    defaultParams: { period: 10, multiplier: 3 },
+    color: "#26c6da",
   },
 ];

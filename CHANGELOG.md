@@ -9,6 +9,8 @@ major version is `0`, minor releases may contain breaking changes.
 
 ### Added
 
+- **Supertrend indicator** (ATR period 10, multiplier 3): an overlay that trails price as support in an uptrend
+  and resistance in a downtrend, colored by trend and broken at each flip. `supertrend()` in `src/lib/indicators.ts`.
 - **Hyperliquid broker.** `createHyperliquidAdapter()` composes live market data (including HIP-3 markets),
   non-custodial trading with a browser-held agent key, and account-scoped storage. It passes the adapter
   conformance suite for market data. Setting `VITE_HL_BUILDER_ADDRESS` makes it the default backend of the

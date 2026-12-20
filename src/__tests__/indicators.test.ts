@@ -7,6 +7,7 @@ import {
   rsi,
   sma,
   stochastic,
+  supertrend,
   vwap,
   type CandleData,
 } from "@/lib/indicators";
@@ -203,4 +204,74 @@ describe("vwap", () => {
       expect(Number.isFinite(point.value)).toBe(true);
     }
   });
+});
+
+describe("supertrend", () => {
+  it("matches a hand-worked series (period 2, multiplier 1)", () => {
+    // ATR(2): 2, 3.5, 4.25, 4.125, 5.5625 from candles[2] on. Bands sit at
+    // hl2 ± ATR; the lower band holds at 13.75 on the pullback (ratchet) and
+    // the close at 9 breaks it, flipping to the upper band.
+    const candles = closes([10, 10, 10, 14, 18, 15, 9]);
+    const out = supertrend(candles, 2, 1);
+    expect(out.map((p) => p.time)).toEqual(candles.slice(2).map((c) => c.time));
+    expect(out.map((p) => p.direction)).toEqual([-1, 1, 1, 1, -1]);
+    const expected = [12, 10.5, 13.75, 13.75, 14.5625];
+    out.forEach((p, i) => expect(p.value).toBeCloseTo(expected[i]!, 10));
+  });
+
+  it("trails below price in a steady uptrend", () => {
+    const candles = closes(Array.from({ length: 40 }, (_, i) => 100 + i * 2));
+    const out = supertrend(candles, 10, 3);
+    const last = out[out.length - 1]!;
+    expect(last.direction).toBe(1);
+    expect(last.value).toBeLessThan(candles[candles.length - 1]!.close);
+  });
+
+  it("sits above price in a steady downtrend", () => {
+    const candles = closes(Array.from({ length: 40 }, (_, i) => 200 - i * 2));
+    const out = supertrend(candles, 10, 3);
+    for (const point of out) expect(point.direction).toBe(-1);
+    const last = out[out.length - 1]!;
+    expect(last.value).toBeGreaterThan(candles[candles.length - 1]!.close);
+  });
+
+  it("only ratchets in the trend's direction until it flips", () => {
+    const series = Array.from({ length: 80 }, (_, i) => 100 + Math.sin(i / 5) * 10 + i * 0.3);
+    const out = supertrend(closes(series), 7, 2);
+    for (let i = 1; i < out.length; i += 1) {
+      const prev = out[i - 1]!;
+      const cur = out[i]!;
+      if (prev.direction !== cur.direction) continue;
+      if (cur.direction === 1) expect(cur.value).toBeGreaterThanOrEqual(prev.value);
+      else expect(cur.value).toBeLessThanOrEqual(prev.value);
+    }
+  });
+
+  it("stays finite on a flat series", () => {
+    const flat: CandleData[] = Array.from({ length: 20 }, (_, i) => ({
+      time: 1000 + i,
+      open: 5,
+      high: 5,
+      low: 5,
+      close: 5,
+    }));
+    const out = supertrend(flat, 5, 3);
+    expect(out.length).toBeGreaterThan(0);
+    for (const point of out) expect(point.value).toBe(5);
+  });
+
+  it("returns nothing when there is not enough history", () => {
+    expect(supertrend(closes([1, 2, 3]), 10, 3)).toEqual([]);
+  });
+
+  it.each(INVALID_PERIODS)("returns nothing for period %p", (period) => {
+    expect(supertrend(closes([1, 2, 3, 4, 5, 6]), period, 3)).toEqual([]);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "returns nothing for multiplier %p",
+    (multiplier) => {
+      expect(supertrend(closes([1, 2, 3, 4, 5, 6]), 2, multiplier)).toEqual([]);
+    },
+  );
 });
