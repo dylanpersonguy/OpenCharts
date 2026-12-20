@@ -4,7 +4,7 @@
 
 **An open-source trading terminal that runs entirely in your browser — no backend to run, no signup, no API keys.**
 
-Advanced charting · full drawing-tool suite · 8 indicators · session replay · watchlist · depth-of-market · order ticket · built-in paper-trading engine, seeded with **real** market history.
+Advanced charting · full drawing-tool suite · 9 indicators · session replay · watchlist · depth-of-market · order ticket · built-in paper-trading engine, seeded with **real** market history.
 
 [![CI](https://github.com/dylanpersonguy/OpenCharts/actions/workflows/ci.yml/badge.svg)](https://github.com/dylanpersonguy/OpenCharts/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -89,7 +89,7 @@ a theme, a bug report or a docs fix — see
   saveable **chart templates** — all persisted to `localStorage`.
 
 ### 📐 Indicators
-SMA, EMA, RSI, MACD, Bollinger Bands, ATR, Stochastic and VWAP, added from the
+SMA, EMA, RSI, MACD, Bollinger Bands, ATR, Stochastic, VWAP and Supertrend, added from the
 toolbar and removable individually or in bulk from the chart context menu.
 
 ### ✏️ Drawing tools
