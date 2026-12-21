@@ -40,9 +40,16 @@ describe("sma", () => {
     expect(sma(closes([1, 2]), 5)).toEqual([]);
   });
 
-  it.each(INVALID_PERIODS)("returns nothing for period %p instead of throwing", (period) => {
-    expect(() => sma(closes([1, 2, 3]), period)).not.toThrow();
-    expect(sma(closes([1, 2, 3]), period)).toEqual([]);
+  it.each([...INVALID_PERIODS, 100_001])(
+    "returns nothing for period %p instead of throwing",
+    (period) => {
+      expect(() => sma(closes([1, 2, 3]), period)).not.toThrow();
+      expect(sma(closes([1, 2, 3]), period)).toEqual([]);
+    },
+  );
+
+  it("returns nothing for no candles", () => {
+    expect(sma([], 3)).toEqual([]);
   });
 });
 
@@ -54,7 +61,7 @@ describe("ema", () => {
     expect(out[1]?.value).toBe(3);
   });
 
-  it.each(INVALID_PERIODS)("returns nothing for period %p", (period) => {
+  it.each([...INVALID_PERIODS, 100_001])("returns nothing for period %p", (period) => {
     expect(ema(closes([1, 2, 3]), period)).toEqual([]);
   });
 });
@@ -83,7 +90,7 @@ describe("rsi", () => {
     }
   });
 
-  it.each(INVALID_PERIODS)("returns nothing for period %p", (period) => {
+  it.each([...INVALID_PERIODS, 1, 100_001])("returns nothing for period %p", (period) => {
     expect(rsi(closes([1, 2, 3, 4]), period)).toEqual([]);
   });
 });
@@ -104,8 +111,17 @@ describe("macd", () => {
     }
   });
 
+  it("returns empty series with fewer candles than the slow period", () => {
+    expect(macd(closes([1, 2, 3, 4, 5]), 2, 10, 2)).toEqual({ macd: [], signal: [], histogram: [] });
+  });
+
   it("returns empty series for an invalid period", () => {
     expect(macd(closes([1, 2, 3]), 0, 26, 9)).toEqual({ macd: [], signal: [], histogram: [] });
+    expect(macd(closes([1, 2, 3]), 12, 100_001, 9)).toEqual({
+      macd: [],
+      signal: [],
+      histogram: [],
+    });
   });
 });
 
@@ -125,7 +141,7 @@ describe("bollingerBands", () => {
     }
   });
 
-  it.each(INVALID_PERIODS)("returns empty bands for period %p", (period) => {
+  it.each([...INVALID_PERIODS, 1, 10_001])("returns empty bands for period %p", (period) => {
     expect(bollingerBands(closes([1, 2, 3]), period)).toEqual({
       upper: [],
       middle: [],
@@ -146,7 +162,7 @@ describe("atr", () => {
     for (const point of out) expect(point.value).toBeGreaterThanOrEqual(0);
   });
 
-  it.each(INVALID_PERIODS)("returns nothing for period %p", (period) => {
+  it.each([...INVALID_PERIODS, 100_001])("returns nothing for period %p", (period) => {
     expect(atr(closes([1, 2, 3, 4]), period)).toEqual([]);
   });
 });
@@ -195,6 +211,31 @@ describe("vwap", () => {
     const [point] = vwap(candles);
     expect(point?.value).toBeCloseTo(9, 10);
     expect(Number.isNaN(point!.value)).toBe(false);
+  });
+
+  it("weights from the first traded candle after untraded ones", () => {
+    const candles: CandleData[] = [
+      { time: 1, open: 9, high: 12, low: 6, close: 9, volume: 0 },
+      { time: 2, open: 10, high: 10, low: 10, close: 10, volume: 1 },
+      { time: 3, open: 20, high: 20, low: 20, close: 20, volume: 3 },
+    ];
+    const out = vwap(candles);
+    expect(out.map((p) => p.time)).toEqual([1, 2, 3]);
+    expect(out[0]?.value).toBeCloseTo(9, 10);
+    expect(out[1]?.value).toBeCloseTo(10, 10);
+    expect(out[2]?.value).toBeCloseTo(17.5, 10);
+  });
+
+  it("starts weighting at the first traded candle with a finite price", () => {
+    const candles: CandleData[] = [
+      { time: 1, open: 1, high: Number.NaN, low: 1, close: 1, volume: 5 },
+      { time: 2, open: 2, high: 2, low: 2, close: 2, volume: 0 },
+      { time: 3, open: 3, high: 3, low: 3, close: 3, volume: 1 },
+    ];
+    const out = vwap(candles);
+    expect(out.map((p) => p.time)).toEqual([1, 2, 3]);
+    expect(out[1]?.value).toBeCloseTo(2, 10);
+    expect(out[2]?.value).toBeCloseTo(3, 10);
   });
 
   it("never produces NaN for a zero-volume series", () => {

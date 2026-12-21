@@ -1,7 +1,24 @@
 /**
  * Technical Indicator Calculations
  * Pure functions for computing chart indicators from OHLCV candle data.
+ *
+ * Every indicator but the stochastic is computed with TA-Lib (`ta-lib/js`);
+ * the wrappers keep the `{ time, value }` shape the chart reads and the
+ * empty-result contract for unusable periods. Each TA-Lib call returns
+ * `begIdx`, the candle its first value belongs to, which is how each point
+ * gets its candle's time.
  */
+
+import {
+  atr as talibAtr,
+  bbands as talibBbands,
+  MAType,
+  ema as talibEma,
+  rsi as talibRsi,
+  sma as talibSma,
+  typprice as talibTypprice,
+  vwap as talibVwap,
+} from "ta-lib/js";
 
 export interface CandleData {
   time: number;
@@ -17,6 +34,12 @@ export interface IndicatorPoint {
   value: number;
 }
 
+/** TA-Lib's largest window for these functions. */
+const MAX_PERIOD = 100_000;
+// TA-Lib's BBANDS limits.
+const MAX_MA_TYPE_PERIOD = 10_000;
+const MAX_MULTIPLIER = 3e37;
+
 /**
  * Coerce a period to a usable positive integer, or null when it is unusable.
  *
@@ -25,93 +48,60 @@ export interface IndicatorPoint {
  * which the ErrorBoundary turns into a blank terminal. Registry entries are
  * fixed today, but adding an indicator is a documented extension point.
  */
-function validPeriod(period: number | undefined | null, min = 1): number | null {
+function validPeriod(
+  period: number | undefined | null,
+  min = 1,
+  max = MAX_PERIOD,
+): number | null {
   if (period == null || !Number.isFinite(period)) return null;
   const floored = Math.floor(period);
-  return floored >= min ? floored : null;
+  return floored >= min && floored <= max ? floored : null;
 }
+
+/** Values that start at candle `begIdx`, stamped with their candles' times. */
+function toPoints(
+  times: readonly number[],
+  begIdx: number,
+  values: ArrayLike<number>,
+): IndicatorPoint[] {
+  const out: IndicatorPoint[] = new Array(values.length);
+  for (let k = 0; k < values.length; k++) {
+    out[k] = { time: times[begIdx + k]!, value: values[k]! };
+  }
+  return out;
+}
+
+const timesOf = (candles: CandleData[]) => candles.map((c) => c.time);
+const closesOf = (candles: CandleData[]) => candles.map((c) => c.close);
 
 // ── Simple Moving Average ────────────────────────────────────
 export function sma(candles: CandleData[], period: number): IndicatorPoint[] {
-  const result: IndicatorPoint[] = [];
   const p = validPeriod(period);
-  if (p === null || candles.length < p) return result;
-  period = p;
-
-  let sum = 0;
-  for (let i = 0; i < period; i++) sum += candles[i]!.close;
-
-  result.push({ time: candles[period - 1]!.time, value: sum / period });
-
-  for (let i = period; i < candles.length; i++) {
-    sum += candles[i]!.close - candles[i - period]!.close;
-    result.push({ time: candles[i]!.time, value: sum / period });
-  }
-  return result;
+  if (p === null || candles.length === 0) return [];
+  const { begIdx, values } = talibSma(closesOf(candles), { timePeriod: p });
+  return toPoints(timesOf(candles), begIdx, values);
 }
 
 // ── Exponential Moving Average ───────────────────────────────
+/** Seeded with the SMA of the first `period` closes. */
 export function ema(candles: CandleData[], period: number): IndicatorPoint[] {
-  const result: IndicatorPoint[] = [];
   const p = validPeriod(period);
-  if (p === null || candles.length < p) return result;
-  period = p;
-
-  const k = 2 / (period + 1);
-
-  // Seed with SMA
-  let sum = 0;
-  for (let i = 0; i < period; i++) sum += candles[i]!.close;
-  let prev = sum / period;
-  result.push({ time: candles[period - 1]!.time, value: prev });
-
-  for (let i = period; i < candles.length; i++) {
-    prev = candles[i]!.close * k + prev * (1 - k);
-    result.push({ time: candles[i]!.time, value: prev });
-  }
-  return result;
-}
-
-/**
- * Wilder's RSI from average gain/loss. A flat stretch has no gains *and* no
- * losses — that is neutral (50), not maximally overbought, which is what the
- * bare `avgLoss === 0 → 100` rule used to report.
- */
-function rsiFrom(avgGain: number, avgLoss: number): number {
-  if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
-  return 100 - 100 / (1 + avgGain / avgLoss);
+  if (p === null || candles.length === 0) return [];
+  const { begIdx, values } = talibEma(closesOf(candles), { timePeriod: p });
+  return toPoints(timesOf(candles), begIdx, values);
 }
 
 // ── Relative Strength Index ──────────────────────────────────
+/**
+ * Wilder's RSI. A flat stretch has no gains and no losses, which TA-Lib
+ * reports as neutral (50), not overbought. A period of 1 has no average to
+ * smooth and returns nothing.
+ */
 export function rsi(candles: CandleData[], period = 14): IndicatorPoint[] {
-  const result: IndicatorPoint[] = [];
-  const p = validPeriod(period);
-  if (p === null || candles.length < p + 1) return result;
-  period = p;
-
-  let avgGain = 0;
-  let avgLoss = 0;
-
-  // First period
-  for (let i = 1; i <= period; i++) {
-    const change = candles[i]!.close - candles[i - 1]!.close;
-    if (change > 0) avgGain += change;
-    else avgLoss += Math.abs(change);
-  }
-  avgGain /= period;
-  avgLoss /= period;
-
-  result.push({ time: candles[period]!.time, value: rsiFrom(avgGain, avgLoss) });
-
-  for (let i = period + 1; i < candles.length; i++) {
-    const change = candles[i]!.close - candles[i - 1]!.close;
-    const gain = change > 0 ? change : 0;
-    const loss = change < 0 ? Math.abs(change) : 0;
-    avgGain = (avgGain * (period - 1) + gain) / period;
-    avgLoss = (avgLoss * (period - 1) + loss) / period;
-    result.push({ time: candles[i]!.time, value: rsiFrom(avgGain, avgLoss) });
-  }
-  return result;
+  const p = validPeriod(period, 2);
+  if (p === null || candles.length === 0) return [];
+  const { begIdx, values } = talibRsi(closesOf(candles), { timePeriod: p });
+  return toPoints(timesOf(candles), begIdx, values);
 }
 
 // ── MACD ─────────────────────────────────────────────────────
@@ -133,46 +123,33 @@ export function macd(
   if (fast === null || slow === null || signalLen === null) {
     return { macd: [], signal: [], histogram: [] };
   }
-  signalPeriod = signalLen;
-  const fastEma = ema(candles, fast);
-  const slowEma = ema(candles, slow);
+  if (candles.length === 0) return { macd: [], signal: [], histogram: [] };
 
-  // Align by time
-  const slowTimes = new Map(slowEma.map((p) => [p.time, p.value]));
-  const macdLine: IndicatorPoint[] = [];
-  for (const fp of fastEma) {
-    const sv = slowTimes.get(fp.time);
-    if (sv !== undefined) {
-      macdLine.push({ time: fp.time, value: fp.value - sv });
-    }
+  // Three EMAs rather than TA-Lib's MACD function: each EMA seeds on its own
+  // first full window, so the MACD line starts at the later EMA's first value.
+  // TA-Lib's MACD starts both EMAs on the same bar instead, which moves the
+  // early values.
+  const closes = closesOf(candles);
+  const fastEma = talibEma(closes, { timePeriod: fast });
+  const slowEma = talibEma(closes, { timePeriod: slow });
+  // An empty result reports begIdx 0, so it must not take part in the alignment.
+  const ready = fastEma.values.length > 0 && slowEma.values.length > 0;
+  const lineBeg = Math.max(fastEma.begIdx, slowEma.begIdx);
+  const lineValues = new Float64Array(ready ? candles.length - lineBeg : 0);
+  for (let k = 0; k < lineValues.length; k++) {
+    const bar = lineBeg + k;
+    lineValues[k] = fastEma.values[bar - fastEma.begIdx]! - slowEma.values[bar - slowEma.begIdx]!;
   }
 
-  // Signal line = EMA of MACD line
-  const signalLine: IndicatorPoint[] = [];
-  if (macdLine.length >= signalPeriod) {
-    const k = 2 / (signalPeriod + 1);
-    let sum = 0;
-    for (let i = 0; i < signalPeriod; i++) sum += macdLine[i]!.value;
-    let prev = sum / signalPeriod;
-    signalLine.push({ time: macdLine[signalPeriod - 1]!.time, value: prev });
+  const times = timesOf(candles);
+  const macdLine = toPoints(times, lineBeg, lineValues);
+  if (lineValues.length === 0) return { macd: macdLine, signal: [], histogram: [] };
 
-    for (let i = signalPeriod; i < macdLine.length; i++) {
-      prev = macdLine[i]!.value * k + prev * (1 - k);
-      signalLine.push({ time: macdLine[i]!.time, value: prev });
-    }
-  }
-
-  // Histogram = MACD - Signal
-  const signalTimes = new Map(signalLine.map((p) => [p.time, p.value]));
-  const histogram: IndicatorPoint[] = [];
-  for (const mp of macdLine) {
-    const sv = signalTimes.get(mp.time);
-    if (sv !== undefined) {
-      histogram.push({ time: mp.time, value: mp.value - sv });
-    }
-  }
-
-  return { macd: macdLine, signal: signalLine, histogram };
+  const signalEma = talibEma(lineValues, { timePeriod: signalLen });
+  const signalBeg = lineBeg + signalEma.begIdx;
+  const signalLine = toPoints(times, signalBeg, signalEma.values);
+  const histValues = signalEma.values.map((s, k) => lineValues[signalEma.begIdx + k]! - s);
+  return { macd: macdLine, signal: signalLine, histogram: toPoints(times, signalBeg, histValues) };
 }
 
 // ── Bollinger Bands ──────────────────────────────────────────
@@ -187,61 +164,40 @@ export function bollingerBands(
   period = 20,
   stdDevMultiplier = 2,
 ): BollingerResult {
-  const upper: IndicatorPoint[] = [];
-  const middle: IndicatorPoint[] = [];
-  const lower: IndicatorPoint[] = [];
-
-  const p = validPeriod(period);
-  if (p === null || candles.length < p) return { upper, middle, lower };
-  period = p;
-
-  for (let i = period - 1; i < candles.length; i++) {
-    let sum = 0;
-    for (let j = i - period + 1; j <= i; j++) sum += candles[j]!.close;
-    const avg = sum / period;
-
-    let variance = 0;
-    for (let j = i - period + 1; j <= i; j++) {
-      variance += (candles[j]!.close - avg) ** 2;
-    }
-    const stdDev = Math.sqrt(variance / period);
-
-    const t = candles[i]!.time;
-    middle.push({ time: t, value: avg });
-    upper.push({ time: t, value: avg + stdDevMultiplier * stdDev });
-    lower.push({ time: t, value: avg - stdDevMultiplier * stdDev });
+  // A period of 1 has no spread to measure and returns nothing.
+  const p = validPeriod(period, 2, MAX_MA_TYPE_PERIOD);
+  if (
+    p === null ||
+    !(Math.abs(stdDevMultiplier) <= MAX_MULTIPLIER) ||
+    candles.length === 0
+  ) {
+    return { upper: [], middle: [], lower: [] };
   }
 
-  return { upper, middle, lower };
+  const { begIdx, outUpperBand, outMiddleBand, outLowerBand } = talibBbands(closesOf(candles), {
+    timePeriod: p,
+    nbDevUp: stdDevMultiplier,
+    nbDevDn: stdDevMultiplier,
+    maType: MAType.SMA,
+  });
+  const times = timesOf(candles);
+  return {
+    upper: toPoints(times, begIdx, outUpperBand),
+    middle: toPoints(times, begIdx, outMiddleBand),
+    lower: toPoints(times, begIdx, outLowerBand),
+  };
 }
 
 // ── Average True Range ───────────────────────────────────────
+/** Wilder's ATR, seeded with the mean true range of candles 1..period. */
 export function atr(candles: CandleData[], period = 14): IndicatorPoint[] {
-  const result: IndicatorPoint[] = [];
   const p = validPeriod(period);
-  if (p === null || candles.length < p + 1) return result;
-  period = p;
-
-  const trs: number[] = [];
-  for (let i = 1; i < candles.length; i++) {
-    const tr = Math.max(
-      candles[i]!.high - candles[i]!.low,
-      Math.abs(candles[i]!.high - candles[i - 1]!.close),
-      Math.abs(candles[i]!.low - candles[i - 1]!.close),
-    );
-    trs.push(tr);
-  }
-
-  let sum = 0;
-  for (let i = 0; i < period; i++) sum += trs[i]!;
-  let prev = sum / period;
-  result.push({ time: candles[period]!.time, value: prev });
-
-  for (let i = period; i < trs.length; i++) {
-    prev = (prev * (period - 1) + trs[i]!) / period;
-    result.push({ time: candles[i + 1]!.time, value: prev });
-  }
-  return result;
+  if (p === null || candles.length === 0) return [];
+  const { begIdx, values } = talibAtr(
+    { high: candles.map((c) => c.high), low: candles.map((c) => c.low), close: closesOf(candles) },
+    { timePeriod: p },
+  );
+  return toPoints(timesOf(candles), begIdx, values);
 }
 
 // ── Stochastic Oscillator ────────────────────────────────────
@@ -250,10 +206,15 @@ export interface StochasticResult {
   d: IndicatorPoint[];
 }
 
+/**
+ * Fast stochastic: raw %K and its SMA as %D. Kept here rather than TA-Lib's
+ * STOCHF because a window with no range reads 50 (neutral) here; STOCHF
+ * reports 0 there and agrees everywhere else.
+ */
 export function stochastic(candles: CandleData[], kPeriod = 14, dPeriod = 3): StochasticResult {
   const kLine: IndicatorPoint[] = [];
-  const kLen = validPeriod(kPeriod);
-  const dLen = validPeriod(dPeriod);
+  const kLen = validPeriod(kPeriod, 1, Infinity);
+  const dLen = validPeriod(dPeriod, 1, Infinity);
   if (kLen === null || dLen === null || candles.length < kLen) return { k: [], d: [] };
   kPeriod = kLen;
   dPeriod = dLen;
@@ -286,21 +247,35 @@ export function stochastic(candles: CandleData[], kPeriod = 14, dPeriod = 3): St
 }
 
 // ── Volume Weighted Average Price ────────────────────────────
+/** Anchored at the first candle passed in: the sums are never reset. */
 export function vwap(candles: CandleData[]): IndicatorPoint[] {
-  const result: IndicatorPoint[] = [];
-  let cumVolPrice = 0;
-  let cumVol = 0;
+  if (candles.length === 0) return [];
+  const prices = {
+    high: candles.map((c) => c.high),
+    low: candles.map((c) => c.low),
+    close: closesOf(candles),
+    volume: candles.map((c) => (Number.isFinite(c.volume) && (c.volume ?? 0) > 0 ? c.volume! : 0)),
+  };
+  const times = timesOf(candles);
 
-  for (const c of candles) {
-    const typicalPrice = (c.high + c.low + c.close) / 3;
-    const vol = Number.isFinite(c.volume) && (c.volume ?? 0) > 0 ? c.volume! : 0;
-    cumVolPrice += typicalPrice * vol;
-    cumVol += vol;
-    // Before any volume has traded VWAP is just the typical price — dividing by
-    // a zero denominator produced NaN and broke the whole series.
-    result.push({ time: c.time, value: cumVol > 0 ? cumVolPrice / cumVol : typicalPrice });
-  }
-  return result;
+  // Before any volume has traded there is nothing to weight, so those candles
+  // show their typical price rather than TA-Lib's placeholder of 0.
+  const firstTraded = prices.volume.findIndex(
+    (v, i) =>
+      v > 0 &&
+      Number.isFinite(prices.high[i]) &&
+      Number.isFinite(prices.low[i]) &&
+      Number.isFinite(prices.close[i]),
+  );
+  const untradedEnd = firstTraded === -1 ? candles.length : firstTraded;
+  const head =
+    untradedEnd > 0
+      ? toPoints(times, 0, talibTypprice(prices, { endIdx: untradedEnd - 1 }).values)
+      : [];
+  if (untradedEnd === candles.length) return head;
+
+  const { begIdx, values } = talibVwap(prices, { startIdx: untradedEnd });
+  return head.concat(toPoints(times, begIdx, values));
 }
 
 // ── Indicator Registry (for UI) ──────────────────────────────
