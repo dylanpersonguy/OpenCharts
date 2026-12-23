@@ -18,6 +18,8 @@ describe("binance symbol mapping", () => {
     expect(toBinancePair("BTCUSD")).toBe("BTCUSDT");
     expect(fromBinancePair("BTCUSDT")).toBe("BTCUSD");
     expect(fromBinancePair("btcusdt")).toBe("BTCUSD");
+    expect(toBinancePair("XNOUSD")).toBe("XNOUSDT");
+    expect(fromBinancePair("XNOUSDT")).toBe("XNOUSD");
   });
 
   it("returns null for an unknown symbol instead of guessing", () => {

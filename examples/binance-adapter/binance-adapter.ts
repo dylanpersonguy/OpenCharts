@@ -38,6 +38,7 @@ const SYMBOL_MAP: Record<string, { pair: string; label: string; tickSize: number
   BNBUSD: { pair: "BNBUSDT", label: "BNB", tickSize: 0.01 },
   XRPUSD: { pair: "XRPUSDT", label: "XRP", tickSize: 0.0001 },
   ADAUSD: { pair: "ADAUSDT", label: "Cardano", tickSize: 0.0001 },
+  XNOUSD: { pair: "XNOUSDT", label: "Nano", tickSize: 0.001 },
 };
 
 const PAIR_TO_SYMBOL = new Map(

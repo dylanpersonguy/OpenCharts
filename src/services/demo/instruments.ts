@@ -31,6 +31,7 @@ export const DEMO_SYMBOLS: Symbol[] = [
   crypto("BNBUSD", "BNB", 0.01),
   crypto("XRPUSD", "XRP", 0.0001),
   crypto("ADAUSD", "Cardano", 0.0001),
+  crypto("XNOUSD", "Nano", 0.001),
 ];
 
 export const DEMO_SYMBOL_NAMES = DEMO_SYMBOLS.map((s) => s.name);

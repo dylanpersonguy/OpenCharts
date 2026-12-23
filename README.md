@@ -785,7 +785,7 @@ nothing. The Hyperliquid adapter is not part of the npm package's core entry; on
 ## Adding instruments
 
 Demo instruments are defined in `src/services/demo/instruments.ts` (currently
-BTCUSD, ETHUSD, SOLUSD, BNBUSD, XRPUSD and ADAUSD). To add one:
+BTCUSD, ETHUSD, SOLUSD, BNBUSD, XRPUSD, ADAUSD and XNOUSD). To add one:
 
 1. Add a `Symbol` entry (name, tick size, contract size, etc.).
 2. Add its trading pair to the `SYMBOLS` map in `scripts/fetch-demo-data.mjs`.

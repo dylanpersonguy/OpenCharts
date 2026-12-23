@@ -5,7 +5,8 @@
     "SOLUSD",
     "BNBUSD",
     "XRPUSD",
-    "ADAUSD"
+    "ADAUSD",
+    "XNOUSD"
   ],
   "timeframes": [
     "1m",
