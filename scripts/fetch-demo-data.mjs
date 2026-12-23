@@ -26,6 +26,7 @@ const SYMBOLS = {
   BNBUSD: "BNBUSDT",
   XRPUSD: "XRPUSDT",
   ADAUSD: "ADAUSDT",
+  XNOUSD: "XNOUSDT",
 };
 
 // Terminal timeframe -> Binance interval (identical strings here).
