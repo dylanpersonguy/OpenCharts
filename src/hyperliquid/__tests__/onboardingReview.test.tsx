@@ -41,14 +41,15 @@ describe("DepositPanel wallet balance", () => {
     await userEvent.type(input, "10");
     expect(screen.getByRole("alert")).toHaveTextContent("0.000001 more USDC");
     expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
-    await userEvent.click(screen.getByText("Have USDC on Base?"));
+    await userEvent.click(screen.getByText("Have USDC on Base or BNB Smart Chain?"));
     expect(screen.getByRole("link", { name: /quote on Bitpont/ })).toHaveAttribute(
       "href", "https://www.bitpont.com/bridge/base/usdc/arbitrum/usdc/",
     );
+    expect(screen.getByRole("link", { name: /Binance-Peg USDC/ })).toHaveAttribute("href", "https://www.bitpont.com/bridge/evm-56/usdc/arbitrum/usdc/");
     await userEvent.click(screen.getByRole("button", { name: /refresh balance/i }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Deposit" })).toBeEnabled());
     expect(input).toHaveValue("10");
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
     expect(funds.depositUsdc).not.toHaveBeenCalled();
   });
 
@@ -73,16 +74,16 @@ describe("DepositPanel wallet balance", () => {
     vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(0n).mockReturnValueOnce(pending);
     render(<DepositPanel />);
     await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
-    expect(screen.getByText("Have USDC on Base?")).toBeInTheDocument();
+    expect(screen.getByText("Have USDC on Base or BNB Smart Chain?")).toBeInTheDocument();
     act(() => hlSession.getState().patch({ address: OTHER }));
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
     expect(screen.queryByText("0 USDC")).toBeNull();
     expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
     act(() => hlSession.getState().patch({ address: USER }));
     await screen.findByText("100 USDC");
     await act(async () => resolveOther(0n));
     expect(screen.getByText("100 USDC")).toBeInTheDocument();
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
   });
 
   it("keeps funding links off testnet and below-minimum amounts", async () => {
@@ -91,12 +92,12 @@ describe("DepositPanel wallet balance", () => {
     render(<DepositPanel />);
     const input = screen.getByLabelText(/deposit amount/i);
     await userEvent.type(input, "4");
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
     await userEvent.clear(input);
     await userEvent.type(input, "10");
-    expect(screen.getByText("Have USDC on Base?")).toBeInTheDocument();
+    expect(screen.getByText("Have USDC on Base or BNB Smart Chain?")).toBeInTheDocument();
     act(() => hlSession.getState().patch({ network: "testnet" }));
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
     await screen.findByText("0 USDC");
     expect(screen.queryByRole("link")).toBeNull();
   });
@@ -108,7 +109,7 @@ describe("DepositPanel wallet balance", () => {
     await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
     expect(screen.getByText(/balance unavailable/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
-    expect(screen.queryByText("Have USDC on Base?")).toBeNull();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /refresh balance/i }));
     await screen.findByText("100 USDC");
     expect(funds.depositUsdc).not.toHaveBeenCalled();

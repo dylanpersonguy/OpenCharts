@@ -129,11 +129,14 @@ export function DepositPanel({ hip3Dexes = [{ name: "xyz" }] }: DepositPanelProp
         )}
         {network === "mainnet" && shortfall !== undefined && (
           <details className="mt-2 text-muted-foreground">
-            <summary className="cursor-pointer">Have USDC on Base?</summary>
+            <summary className="cursor-pointer">Have USDC on Base or BNB Smart Chain?</summary>
             <p className="mt-1">
               You can bridge to your own wallet on Arbitrum One first.{" "}
               <a className="underline" href="https://www.bitpont.com/bridge/base/usdc/arbitrum/usdc/" target="_blank" rel="noopener noreferrer">
                 Preview a Base to Arbitrum USDC quote on Bitpont
+              </a>,{' '}
+              <a className="underline" href="https://www.bitpont.com/bridge/evm-56/usdc/arbitrum/usdc/" target="_blank" rel="noopener noreferrer">
+                Bridge Binance-Peg USDC on BNB Smart Chain to Arbitrum
               </a>. Check the recipient, fees and minimum received, then refresh your balance here before depositing.
             </p>
           </details>
