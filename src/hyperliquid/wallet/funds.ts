@@ -39,7 +39,7 @@ export type AmountCheck =
       /** Canonical decimal string (exact, never exponent notation). */
       amountStr: string;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; shortfallUnits?: bigint };
 
 const MIN_DEPOSIT_UNITS = BigInt(MIN_DEPOSIT_USDC) * 10n ** BigInt(USDC_DECIMALS);
 const WITHDRAW_FEE_UNITS = BigInt(WITHDRAW_FEE_USDC) * 10n ** BigInt(USDC_DECIMALS);
@@ -90,7 +90,9 @@ export function validateDeposit(raw: string, balanceUnits?: bigint): AmountCheck
   if (!p.ok) return p;
   if (p.units < MIN_DEPOSIT_UNITS)
     return { ok: false, error: `Minimum deposit is ${MIN_DEPOSIT_USDC} USDC. Smaller deposits are NOT credited and are lost.` };
-  if (balanceUnits !== undefined && p.units > balanceUnits) return { ok: false, error: "Amount exceeds your USDC balance." };
+  if (balanceUnits !== undefined && p.units > balanceUnits) {
+    return { ok: false, error: "Amount exceeds your USDC balance.", shortfallUnits: p.units - balanceUnits };
+  }
   return p;
 }
 
