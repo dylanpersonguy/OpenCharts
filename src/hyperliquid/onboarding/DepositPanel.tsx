@@ -116,7 +116,7 @@ export function DepositPanel({ hip3Dexes = [{ name: "xyz" }] }: DepositPanelProp
           <span>Minimum deposit is {MIN_DEPOSIT_USDC} USDC. Anything smaller is not credited and is lost. Send native USDC on {chainName} only.</span>
         </div>
         <div className="flex gap-2">
-          <input aria-label="Deposit amount in USDC" inputMode="decimal" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${MIN_DEPOSIT_USDC}.00`} />
+          <input aria-label="Deposit amount in USDC" inputMode="decimal" className={inputCls} value={amount} onChange={(e) => { setAmount(e.target.value); setConfirm((current) => current?.kind === "deposit" ? null : current); }} placeholder={`${MIN_DEPOSIT_USDC}.00`} />
           <Button size="sm" disabled={busy !== null || balance == null || !dCheck.ok} onClick={() => dCheck.ok && setConfirm({ owner: `${network}:${address}`, kind: "deposit", balanceRequest: request, text: `Send ${dCheck.amountStr} USDC from ${address} to the Hyperliquid bridge ${BRIDGE_ADDRESS[network]} on ${chainName}. This is an on-chain transaction: your wallet will show it and you pay Arbitrum gas (ETH).`, go: async () => `Deposit sent (tx ${(await depositUsdc(amount)).slice(0, 10)}…). It will appear in your account shortly.` })}>
             {busy === "deposit" && <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden />}Deposit
           </Button>

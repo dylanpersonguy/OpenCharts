@@ -53,6 +53,20 @@ describe("DepositPanel wallet balance", () => {
     expect(funds.depositUsdc).not.toHaveBeenCalled();
   });
 
+  it("clears a pending deposit confirmation when the amount changes", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(10_000_000n);
+    render(<DepositPanel />);
+    const input = screen.getByLabelText(/deposit amount/i);
+    await userEvent.type(input, "10");
+    await userEvent.click(screen.getByRole("button", { name: "Deposit" }));
+    expect(screen.getByRole("group", { name: /confirm action/i })).toBeInTheDocument();
+    await userEvent.type(input, ".000001");
+    expect(screen.getByRole("alert")).toHaveTextContent("0.000001 more USDC");
+    expect(screen.queryByRole("group", { name: /confirm action/i })).toBeNull();
+    expect(funds.depositUsdc).not.toHaveBeenCalled();
+  });
+
   it("requires a fresh deposit confirmation after refreshing the balance", async () => {
     hlSession.getState().patch({ address: USER, status: "ready" });
     vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(10_000_000n).mockResolvedValueOnce(0n);
