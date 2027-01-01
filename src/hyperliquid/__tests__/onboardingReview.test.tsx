@@ -29,6 +29,107 @@ beforeEach(() => {
   hlSession.getState().patch({ address: null, agent: null, status: "disconnected", error: null, network: "mainnet" });
 });
 
+describe("DepositPanel wallet balance", () => {
+  beforeEach(() => {
+    vi.mocked(funds.getArbitrumUsdcBalance).mockReset().mockResolvedValue(100_000_000n);
+  });
+  it("shows a one-unit shortfall and refreshes after funding without submitting", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(9_999_999n).mockResolvedValueOnce(10_000_000n);
+    render(<DepositPanel />);
+    const input = screen.getByLabelText(/deposit amount/i);
+    await userEvent.type(input, "10");
+    expect(screen.getByRole("alert")).toHaveTextContent("0.000001 more USDC");
+    expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
+    await userEvent.click(screen.getByText("Have USDC on Base or BNB Smart Chain?"));
+    expect(screen.getByRole("link", { name: /quote on Bitpont/ })).toHaveAttribute(
+      "href", "https://www.bitpont.com/bridge/base/usdc/arbitrum/usdc/",
+    );
+    expect(screen.getByRole("link", { name: /Binance-Peg USDC/ })).toHaveAttribute("href", "https://www.bitpont.com/bridge/evm-56/usdc/arbitrum/usdc/");
+    await userEvent.click(screen.getByRole("button", { name: /refresh balance/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deposit" })).toBeEnabled());
+    expect(input).toHaveValue("10");
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+    expect(funds.depositUsdc).not.toHaveBeenCalled();
+  });
+
+  it("clears a pending deposit confirmation when the amount changes", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(10_000_000n);
+    render(<DepositPanel />);
+    const input = screen.getByLabelText(/deposit amount/i);
+    await userEvent.type(input, "10");
+    await userEvent.click(screen.getByRole("button", { name: "Deposit" }));
+    expect(screen.getByRole("group", { name: /confirm action/i })).toBeInTheDocument();
+    await userEvent.type(input, ".000001");
+    expect(screen.getByRole("alert")).toHaveTextContent("0.000001 more USDC");
+    expect(screen.queryByRole("group", { name: /confirm action/i })).toBeNull();
+    expect(funds.depositUsdc).not.toHaveBeenCalled();
+  });
+
+  it("requires a fresh deposit confirmation after refreshing the balance", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(10_000_000n).mockResolvedValueOnce(0n);
+    render(<DepositPanel />);
+    await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
+    await userEvent.click(screen.getByRole("button", { name: "Deposit" }));
+    expect(screen.getByRole("group", { name: /confirm action/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /refresh balance/i }));
+    await screen.findByText("0 USDC");
+    expect(screen.queryByRole("group", { name: /confirm action/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
+    expect(funds.depositUsdc).not.toHaveBeenCalled();
+  });
+
+  it("clears stale guidance on account changes and ignores out-of-order results", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    let resolveOther!: (units: bigint) => void;
+    const pending = new Promise<bigint>((resolve) => { resolveOther = resolve; });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(0n).mockReturnValueOnce(pending);
+    render(<DepositPanel />);
+    await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
+    expect(screen.getByText("Have USDC on Base or BNB Smart Chain?")).toBeInTheDocument();
+    act(() => hlSession.getState().patch({ address: OTHER }));
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+    expect(screen.queryByText("0 USDC")).toBeNull();
+    expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
+    act(() => hlSession.getState().patch({ address: USER }));
+    await screen.findByText("100 USDC");
+    await act(async () => resolveOther(0n));
+    expect(screen.getByText("100 USDC")).toBeInTheDocument();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+  });
+
+  it("keeps funding links off testnet and below-minimum amounts", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockResolvedValueOnce(0n).mockResolvedValueOnce(0n);
+    render(<DepositPanel />);
+    const input = screen.getByLabelText(/deposit amount/i);
+    await userEvent.type(input, "4");
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+    await userEvent.clear(input);
+    await userEvent.type(input, "10");
+    expect(screen.getByText("Have USDC on Base or BNB Smart Chain?")).toBeInTheDocument();
+    act(() => hlSession.getState().patch({ network: "testnet" }));
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+    await screen.findByText("0 USDC");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("offers a balance retry instead of suggesting a top-up after a failed read", async () => {
+    hlSession.getState().patch({ address: USER, status: "ready" });
+    vi.mocked(funds.getArbitrumUsdcBalance).mockRejectedValueOnce(new Error("RPC offline"));
+    render(<DepositPanel />);
+    await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
+    expect(screen.getByText(/balance unavailable/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deposit" })).toBeDisabled();
+    expect(screen.queryByText("Have USDC on Base or BNB Smart Chain?")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /refresh balance/i }));
+    await screen.findByText("100 USDC");
+    expect(funds.depositUsdc).not.toHaveBeenCalled();
+  });
+});
+
 describe("DepositPanel confirmation", () => {
   it("never sends a deposit until the user confirms the exact amount, destination and chain", async () => {
     hlSession.getState().patch({ address: USER, status: "ready" });
@@ -60,6 +161,7 @@ describe("DepositPanel confirmation", () => {
     await userEvent.type(screen.getByLabelText(/deposit amount/i), "10");
     await userEvent.click(screen.getByRole("button", { name: "Deposit" }));
     act(() => hlSession.getState().patch({ address: OTHER }));
+    await screen.findByText("100 USDC");
     expect(screen.queryByRole("group", { name: /confirm action/i })).toBeNull();
   });
   it("rejects more than 6 decimals in the deposit box", async () => {
